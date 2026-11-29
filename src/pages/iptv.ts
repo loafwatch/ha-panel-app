@@ -27,6 +27,13 @@ export class PageIptv extends PageBase {
   @state() private group = "";
   @state() private playing?: Channel;
   @state() private status = "";
+  /** Full screen: the player covers the whole panel (dock and tabs hidden). */
+  @state() private full = false;
+  private setFull(on: boolean) {
+    this.full = on;
+    this.dispatchEvent(new CustomEvent("panel-fullscreen", { detail: { on }, bubbles: true, composed: true }));
+  }
+
   /** Player controls (close, channel, volume) show on a tap and fade after a few seconds. */
   @state() private ctrls = true;
   private ctrlTimer?: number;
@@ -161,6 +168,7 @@ export class PageIptv extends PageBase {
   }
 
   private stop() {
+    if (this.full) this.setFull(false);
     window.clearTimeout(this.ctrlTimer);
     this.hls?.destroy();
     this.hls = undefined;
@@ -217,10 +225,13 @@ export class PageIptv extends PageBase {
                 </div>`}
       </div>
       ${this.playing
-        ? html`<div class="player ${this.ctrls ? "" : "quiet"}" @pointerdown=${this.tapPlayer}>
+        ? html`<div class="player ${this.ctrls ? "" : "quiet"} ${this.full ? "full" : ""}" @pointerdown=${this.tapPlayer}>
             <video playsinline autoplay></video>
             <div class="ptop">
               <div class="pn">${this.playing.name}</div>
+              <button class="pb" aria-label=${this.full ? "Exit full screen" : "Full screen"} @click=${() => this.setFull(!this.full)}>
+                <ha-icon icon=${this.full ? "mdi:fullscreen-exit" : "mdi:fullscreen"}></ha-icon>
+              </button>
               <button class="pb" aria-label="Close" @click=${() => this.stop()}><ha-icon icon="mdi:close"></ha-icon></button>
             </div>
             ${this.status ? html`<div class="pstatus">${this.status}</div>` : nothing}
@@ -361,9 +372,18 @@ export class PageIptv extends PageBase {
       }
       .player {
         position: absolute;
-        inset: 0;
+        /* a little space under the Watch tabs */
+        inset: 14px 0 0 0;
         z-index: 20;
         background: #000;
+        border-radius: var(--radius-sm, 14px) var(--radius-sm, 14px) 0 0;
+        overflow: hidden;
+      }
+      .player.full {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        border-radius: 0;
       }
       .player video {
         width: 100%;
@@ -397,6 +417,9 @@ export class PageIptv extends PageBase {
       }
       .pbot {
         bottom: 96px;
+      }
+      .player.full .pbot {
+        bottom: 20px;
       }
       .pn {
         font-size: 20px;

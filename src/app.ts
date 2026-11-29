@@ -130,6 +130,7 @@ export class HaPanelApp extends LitElement {
     this.addEventListener("panel-toast", this.onToast as EventListener);
     this.addEventListener("panel-wake", this.wake);
     this.addEventListener("panel-keep-awake", this.onKeepAwake as EventListener);
+    this.addEventListener("panel-fullscreen", this.onFullscreen as EventListener);
     window.addEventListener("pointerdown", this.activity, { capture: true, passive: true });
     this.addEventListener("pointerdown", this.onPointerDown, { capture: true, passive: true });
     this.addEventListener("pointermove", this.onPointerMove, { capture: true, passive: true });
@@ -237,6 +238,7 @@ export class HaPanelApp extends LitElement {
       if (page === "next" || page === "prev") {
         if (this.saver || Date.now() < this.holdSwipeUntil) return;
         // swiping back past the first page returns to the photo screensaver
+        if (this.full && (page === "next" || page === "prev")) return;
         if (page === "prev" && this.index === 0) {
           this.saver = true;
           return;
@@ -266,6 +268,13 @@ export class HaPanelApp extends LitElement {
 
   /** Things on screen the user is watching without touching (lyrics, live TV). */
   private awake = new Set<HTMLElement>();
+
+  /** A page (Live TV) has gone full screen: hide the dock and tabs and stop page swipes. */
+  @state() private full = false;
+  private onFullscreen = (e: CustomEvent<{ on: boolean }>) => {
+    this.full = !!e.detail.on;
+    this.toggleAttribute("full", this.full);
+  };
 
   private onKeepAwake = (e: CustomEvent<{ on: boolean }>) => {
     const src = e.composedPath()[0] as HTMLElement;
@@ -366,6 +375,13 @@ export class HaPanelApp extends LitElement {
         align-items: center;
         justify-content: center;
         color: var(--text-2);
+      }
+      :host([full]) .dock,
+      :host([full]) .tabs {
+        display: none !important;
+      }
+      :host([full]) .pager {
+        overflow: hidden;
       }
       .pager {
         display: flex;
