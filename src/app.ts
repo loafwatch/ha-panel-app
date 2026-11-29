@@ -256,7 +256,13 @@ export class HaPanelApp extends LitElement {
 
   // ---------- idle / screensaver ----------
 
+  /** Last time anyone touched the panel. Things that hold the screensaver off (a recipe,
+   *  Live TV, Media, lyrics) only do so for HOLD_MAX_MS after the last touch. */
+  private lastTouch = Date.now();
+  private static HOLD_MAX_MS = 3 * 3600_000;
+
   private activity = () => {
+    this.lastTouch = Date.now();
     if (!this.saver) this.resetIdle();
   };
 
@@ -289,7 +295,9 @@ export class HaPanelApp extends LitElement {
     const ringing = !!alarm && this.hass?.states[alarm]?.state === "on";
     const cur = this.pages[this.index];
     const watching = !!cur && this.tabOf(cur) === "media";
-    if (voice?.open || ringing || watching || this.awake.size) return this.resetIdle();
+    if (voice?.open || ringing) return this.resetIdle();
+    const held = watching || this.awake.size > 0;
+    if (held && Date.now() - this.lastTouch < HaPanelApp.HOLD_MAX_MS) return this.resetIdle();
     this.saver = true;
   }
 
@@ -302,6 +310,7 @@ export class HaPanelApp extends LitElement {
     window.addEventListener("click", swallow, true);
     window.setTimeout(() => window.removeEventListener("click", swallow, true), 450);
     this.saver = false;
+    this.lastTouch = Date.now();
     const page = (e as CustomEvent<{ page?: string }> | undefined)?.detail?.page;
     this.goTo(page ?? this.config.home_page ?? "home", false);
     this.resetIdle();

@@ -5,6 +5,7 @@ import { PageBase } from "./base";
 import type { PanelConfig } from "../types";
 import { isDone, type CalEvent } from "../data";
 import { fmtTime, sameDay } from "../util";
+import "../components/pickers";
 
 const REPEATS: [string, string][] = [
   ["", "Doesn't repeat"],
@@ -20,6 +21,8 @@ interface RemDraft {
   date: string;
   time: string;
   repeat: string;
+  /** Last date a repeating reminder happens on (YYYY-MM-DD); "" = forever. */
+  until: string;
   who: string;
 }
 
@@ -36,6 +39,8 @@ export class PageCalendar extends PageBase {
   @state() private draft?: RemDraft;
   @state() private picked?: CalEvent;
   @state() private busy = false;
+  /** Which picker is open in the reminder sheet. */
+  @state() private open: "" | "date" | "time" | "until" = "";
 
   protected watched() {
     return [...(this.config.calendars ?? []), ...(this.config.reminders ? [this.config.reminders.calendar] : [])];
@@ -56,7 +61,8 @@ export class PageCalendar extends PageBase {
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const t = new Date(Date.now() + 3600_000);
     this.picked = undefined;
-    this.draft = { title: "", date: iso, time: `${String(t.getHours()).padStart(2, "0")}:00`, repeat: "", who: "Family" };
+    this.draft = { title: "", date: iso, time: `${String(t.getHours()).padStart(2, "0")}:00`, repeat: "", until: "", who: "Family" };
+    this.open = "";
   }
 
   private async saveReminder() {
@@ -70,7 +76,7 @@ export class PageCalendar extends PageBase {
       const local = (x: Date) =>
         `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}T${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}:00`;
       const event: Record<string, string> = { summary: d.title.trim(), dtstart: local(start), dtend: local(end), description: `For: ${d.who}` };
-      if (d.repeat) event.rrule = d.repeat;
+      if (d.repeat) event.rrule = d.repeat + (d.until ? `;UNTIL=${d.until.replace(/-/g, "")}T235959` : "");
       await this.hass!.callWS({ type: "calendar/event/create", entity_id: cal, event });
       this.toast(d.who === "Family" ? "Family reminder added" : `Reminder added for ${d.who} (phone only)`);
       this.draft = undefined;
@@ -170,11 +176,47 @@ export class PageCalendar extends PageBase {
         <div class="label"><ha-icon icon="mdi:bell-plus-outline"></ha-icon>New reminder</div>
         <input class="field" placeholder="What's the reminder?" .value=${d.title} @input=${set("title")} />
         <div class="row">
-          <input class="field" type="date" .value=${d.date} @input=${set("date")} />
-          <input class="field" type="time" .value=${d.time} @input=${set("time")} />
+          <button class="field pickbtn ${this.open === "date" ? "on" : ""}" @click=${() => (this.open = this.open === "date" ? "" : "date")}>
+            <ha-icon icon="mdi:calendar"></ha-icon>${fmtDate(d.date)}<ha-icon class="caret" icon="mdi:chevron-down"></ha-icon>
+          </button>
+          <button class="field pickbtn ${this.open === "time" ? "on" : ""}" @click=${() => (this.open = this.open === "time" ? "" : "time")}>
+            <ha-icon icon="mdi:clock-outline"></ha-icon>${d.time}<ha-icon class="caret" icon="mdi:chevron-down"></ha-icon>
+          </button>
         </div>
+        ${this.open === "date"
+          ? html`<panel-datepick class="picker" .value=${d.date} min=${isoToday()} @change=${(e: CustomEvent) => {
+              e.stopPropagation();
+              this.draft = { ...d, date: e.detail, until: d.until && d.until < e.detail ? e.detail : d.until };
+              this.open = "";
+            }}></panel-datepick>`
+          : nothing}
+        ${this.open === "time"
+          ? html`<panel-timepick class="picker" .value=${d.time} @change=${(e: CustomEvent) => {
+              e.stopPropagation();
+              this.draft = { ...d, time: e.detail };
+            }}></panel-timepick>`
+          : nothing}
         <div class="sub">Repeat</div>
-        <div class="chips">${REPEATS.map(([v, l]) => html`<button class="chip ${d.repeat === v ? "on" : ""}" @click=${() => (this.draft = { ...d, repeat: v })}>${l}</button>`)}</div>
+        <div class="chips">${REPEATS.map(([v, l]) => html`<button class="chip ${d.repeat === v ? "on" : ""}" @click=${() => (this.draft = { ...d, repeat: v, until: v ? d.until : "" })}>${l}</button>`)}</div>
+        ${d.repeat
+          ? html`<div class="chips until">
+              <span class="ul">Until</span>
+              <button class="chip ${!d.until ? "on" : ""}" @click=${() => {
+                this.draft = { ...d, until: "" };
+                if (this.open === "until") this.open = "";
+              }}>Forever</button>
+              <button class="chip ${d.until ? "on" : ""}" @click=${() => (this.open = this.open === "until" ? "" : "until")}>
+                ${d.until ? fmtDate(d.until) : "Pick a date…"}
+              </button>
+            </div>
+            ${this.open === "until"
+              ? html`<panel-datepick class="picker" .value=${d.until || d.date} min=${d.date} @change=${(e: CustomEvent) => {
+                  e.stopPropagation();
+                  this.draft = { ...d, until: e.detail };
+                  this.open = "";
+                }}></panel-datepick>`
+              : nothing}`
+          : nothing}
         <div class="sub">For</div>
         <div class="chips">${["Family", ...this.people()].map(
           (w) => html`<button class="chip ${d.who === w ? "on" : ""}" @click=${() => (this.draft = { ...d, who: w })}>${w}</button>`
@@ -473,7 +515,9 @@ export class PageCalendar extends PageBase {
         z-index: 20;
       }
       .sheet {
-        width: min(640px, 92vw);
+        width: min(660px, 92vw);
+        max-height: 92vh;
+        overflow-y: auto;
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -499,6 +543,34 @@ export class PageCalendar extends PageBase {
         background: var(--tile-2);
         color: var(--text);
         color-scheme: dark;
+      }
+      .pickbtn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-align: left;
+        cursor: pointer;
+        --mdc-icon-size: 22px;
+      }
+      .pickbtn .caret {
+        margin-left: auto;
+        color: var(--text-2);
+      }
+      .pickbtn.on {
+        border-color: var(--accent);
+      }
+      .picker {
+        padding: 12px;
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.18);
+      }
+      .chips.until {
+        align-items: center;
+      }
+      .ul {
+        font-size: 14px;
+        color: var(--text-2);
+        margin-right: 4px;
       }
       .sub {
         font-size: 13px;
@@ -556,3 +628,14 @@ export function calColor(config: PanelConfig, cal: string) {
 }
 
 reg("panel-calendar", PageCalendar);
+
+/** "Sun 29 Nov" (and the year when it isn't this year). */
+function fmtDate(iso: string) {
+  const d = new Date(`${iso}T00:00:00`);
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+}
+
+function isoToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
