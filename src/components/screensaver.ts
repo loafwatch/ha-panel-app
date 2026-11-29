@@ -78,6 +78,33 @@ export class PanelScreensaver extends LitElement {
     return u.toString();
   }
 
+  /** Match-day pills from TeamTracker: "Villa v Everton · 20:15", then "Villa 1–0 Everton · 63′",
+   *  then "FT · Villa 2–1 Everton" for a few hours. Shown only on the day of the match. */
+  private teamPills(now: Date) {
+    return (this.config.team_pills ?? []).map((t) => {
+      const s = this.hass.states[t.sensor];
+      const a = s?.attributes;
+      if (!s || !a?.date || !["PRE", "IN", "POST"].includes(s.state)) return nothing;
+      const ko = new Date(String(a.date));
+      if (isNaN(ko.getTime()) || ko.toDateString() !== now.toDateString()) return nothing;
+      if (s.state === "POST" && now.getTime() > ko.getTime() + 5 * 3600_000) return nothing;
+      const us = t.short ?? String(a.team_name ?? "");
+      const them = String(a.opponent_name ?? "");
+      const home = a.team_homeaway !== "away";
+      const crest = (src: unknown) => (src ? html`<img class="crest" alt="" src=${String(src)} />` : nothing);
+      const [h, aw, hs, as, hc, ac] = home
+        ? [us, them, a.team_score, a.opponent_score, a.team_logo, a.opponent_logo]
+        : [them, us, a.opponent_score, a.team_score, a.opponent_logo, a.team_logo];
+      if (s.state === "PRE")
+        return html`<div class="pill team">${crest(hc)}<span>${h} v ${aw}</span>${crest(ac)}<b>${fmtTime(ko)}</b></div>`;
+      const clock = String(a.clock ?? "");
+      const tail = s.state === "POST" ? "FT" : /^\d+'?/.test(clock) ? clock.replace(/'$/, "′").replace(/^(\d+)$/, "$1′") : clock || "Live";
+      return html`<div class="pill team ${s.state === "IN" ? "live" : ""}">
+        ${crest(hc)}<span>${h} <b class="sc">${hs ?? 0}–${as ?? 0}</b> ${aw}</span>${crest(ac)}<b class="min">${tail}</b>
+      </div>`;
+    });
+  }
+
   /** Appliance pills: "Tumble dryer running · 25 min", then "Tumble dryer finished 14:05" with a ✓. */
   private appliancePills(now: Date) {
     const list = this.config.appliance_pills ?? [];
@@ -205,6 +232,7 @@ export class PanelScreensaver extends LitElement {
           ${next
             ? html`<div class="pill"><ha-icon icon="mdi:calendar"></ha-icon>${dayLabel(next.start)}${next.allDay ? "" : " " + fmtTime(next.start)} · ${next.summary}</div>`
             : nothing}
+          ${this.teamPills(now)}
           ${this.appliancePills(now)}
           ${rem
             .slice(0, 4)
@@ -433,6 +461,34 @@ export class PanelScreensaver extends LitElement {
         to {
           transform: rotate(360deg);
         }
+      }
+      .pill.team {
+        gap: 10px;
+      }
+      .pill.team .crest {
+        width: 30px;
+        height: 30px;
+        object-fit: contain;
+        filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
+      }
+      .pill.team .sc {
+        padding: 0 4px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pill.team .min {
+        margin-left: 4px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        font-size: 0.85em;
+      }
+      .pill.team.live {
+        border-color: #3ddc84;
+        box-shadow: 0 0 16px rgba(61, 220, 132, 0.4);
+      }
+      .pill.team.live .min {
+        background: #3ddc84;
+        color: #06210f;
       }
       .pill.appl.run > ha-icon {
         color: #5ec8ff;
