@@ -38,6 +38,8 @@ export interface RoomConfig {
   device?: string;
   /** Music Assistant "favourite current song" button for this player. */
   favorite_button?: string;
+  /** Never move music to or from this room with "Move to" (e.g. a child's bedroom speaker). */
+  no_transfer?: boolean;
 }
 
 export interface LightRoomConfig {
