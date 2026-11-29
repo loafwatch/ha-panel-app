@@ -155,7 +155,8 @@ export interface PanelConfig {
    * Match-day pill on the screensaver: a timestamp sensor holding the next home kick-off
    * (attributes: opponent, competition). Shown only on the day of the match.
    */
-  match?: { sensor: string; label?: string; color?: string; icon?: string };
+  /** `crest`: a TeamTracker sensor whose team_logo replaces the icon. */
+  match?: { sensor: string; label?: string; color?: string; icon?: string; crest?: string };
   media?: { url: string; title?: string };
   /** `number` entity for the tablet's media volume (e.g. VACA's music volume); shown on Live TV and Media. */
   volume?: string;
