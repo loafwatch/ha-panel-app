@@ -345,8 +345,26 @@ export class PageMusic extends PageBase {
           <button class="b sm" aria-label="Stop" @click=${() => this.stopRoom()}><ha-icon icon="mdi:stop"></ha-icon></button>
         </div>
         ${this.volRow(p)}
+        ${this.moveRow(r)}
       </div>
     `;
+  }
+
+  /** "Move to" chips: hand the queue to another room (Music Assistant transfer_queue). */
+  private moveRow(r: RoomConfig) {
+    if (r.no_transfer) return nothing;
+    const others = this.rooms.map((x, i) => [x, i] as const).filter(([x]) => x !== r && !x.no_transfer);
+    if (!others.length) return nothing;
+    return html`<div class="move">
+      <span class="ml"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Move to</span>
+      ${others.map(
+        ([x, i]) => html`<button class="chip" @click=${async () => {
+          this.toast(`Moving the music to ${x.name}`);
+          await call(this.hass, "music_assistant", "transfer_queue", { entity_id: x.player, source_player: r.player, auto_play: true });
+          this.pickRoom(i);
+        }}>${x.name}</button>`,
+      )}
+    </div>`;
   }
 
   private radioRow() {
@@ -823,6 +841,31 @@ export class PageMusic extends PageBase {
       }
       .vol input {
         flex: 1;
+      }
+      .move {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .move .ml {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-2);
+        font-size: 14px;
+        --mdc-icon-size: 18px;
+      }
+      .move .chip {
+        padding: 8px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--tile-2);
+        color: var(--text);
+        font: 15px var(--font);
+        cursor: pointer;
       }
       .vp {
         min-width: 3.2em;
