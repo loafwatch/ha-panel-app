@@ -73,6 +73,9 @@ export interface PanelConfig {
   reminders?: { calendar: string; people?: string[] };
   /** Appliances shown as screensaver pills: "running" while the binary sensor is on, then
    *  "finished" for an hour after the input_datetime in `finished` (tap ✓ to clear it sooner). */
+  /** Live football pills on match days from TeamTracker sensors: kick-off, live score and
+   *  minute, then full time. Crests come from the sensor at runtime. */
+  team_pills?: { sensor: string; short?: string }[];
   appliance_pills?: { name: string; icon?: string; running: string; finished?: string }[];
   todo_lists?: NamedEntity[];
 
