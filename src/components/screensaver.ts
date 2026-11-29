@@ -217,7 +217,9 @@ export class PanelScreensaver extends LitElement {
             : nothing}
           ${matchDay && ko && mc
             ? html`<div class="pill match ${now >= ko ? "live" : ""}" style="--mc:${mc.color ?? "#2f6bff"}">
-                <ha-icon icon=${mc.icon ?? "mdi:soccer"}></ha-icon>${now >= ko
+                ${mc.crest && this.hass.states[mc.crest]?.attributes.team_logo
+                  ? html`<img class="crest" alt="" src=${String(this.hass.states[mc.crest].attributes.team_logo)} />`
+                  : html`<ha-icon icon=${mc.icon ?? "mdi:soccer"}></ha-icon>`}${now >= ko
                   ? `${mc.label ? mc.label + " " : ""}v ${ms!.attributes.opponent ?? ""} · on now`
                   : `${mc.label ? mc.label + " " : "Home "}v ${ms!.attributes.opponent ?? ""} · KO ${fmtTime(ko)}`}
               </div>`
@@ -465,6 +467,7 @@ export class PanelScreensaver extends LitElement {
       .pill.team {
         gap: 10px;
       }
+      .pill.match .crest,
       .pill.team .crest {
         width: 30px;
         height: 30px;
