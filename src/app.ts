@@ -337,6 +337,7 @@ export class HaPanelApp extends LitElement {
           return html`<section class="slot ${p.tabs.length > 1 ? "grouped" : ""}" aria-label=${p.label}>
             ${p.tabs.length > 1
               ? html`<div class="tabs" role="tablist">
+                  ${p.id === "info" ? html`<span class="ver" title="Panel app version">v${__HPA_VERSION__}</span>` : nothing}
                   ${p.tabs.map(
                     (t) => html`<button role="tab" class="tab ${t.id === sel ? "on" : ""}" aria-selected=${t.id === sel} @click=${() => (this.tabSel = { ...this.tabSel, [p.id]: t.id })}>
                       <ha-icon icon=${t.icon}></ha-icon>${t.label}
@@ -454,6 +455,19 @@ export class HaPanelApp extends LitElement {
         --mdc-icon-size: 22px;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
+      }
+      .tabs {
+        position: relative;
+      }
+      .ver {
+        position: absolute;
+        right: 20px;
+        top: 50%;
+        transform: translateY(-20%);
+        font: 600 12px var(--font);
+        color: var(--text-2);
+        opacity: 0.7;
+        letter-spacing: 0.04em;
       }
       .tab.on {
         background: var(--grad);
