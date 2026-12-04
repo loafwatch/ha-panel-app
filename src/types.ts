@@ -164,6 +164,8 @@ export interface PanelConfig {
   volume?: string;
   /** Recipes page backed by the Mealie integration. `url` is Mealie's address (for photos). */
   recipes?: { url?: string; config_entry?: string };
+  /** Chores page from the Homeglow integration. Shown automatically when Homeglow is installed; set false to hide it. */
+  homeglow?: boolean;
   /** Live TV page: an M3U playlist (e.g. a free-to-air list from iptv-org). */
   iptv?: { playlist: string };
   /** TV remotes (Android TV Remote integration). */
@@ -209,7 +211,7 @@ export interface PanelInfo {
   config: PanelConfig;
 }
 
-export type PageId = "home" | "music" | "calendar" | "weather" | "lights" | "timers" | "energy" | "media" | "transit" | "tv" | "recipes" | "iptv" | "settings" | "shopping";
+export type PageId = "home" | "music" | "calendar" | "weather" | "lights" | "timers" | "energy" | "media" | "transit" | "tv" | "recipes" | "iptv" | "settings" | "shopping" | "chores";
 
 export interface TvConfig {
   name?: string;
