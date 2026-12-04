@@ -64,6 +64,7 @@ panel_custom:
         tts: sensor.example_tablet_tts
       iptv:                                   # optional Live TV page (M3U playlist)
         playlist: https://iptv-org.github.io/iptv/countries/uk.m3u
+      # homeglow: false                       # the Chores page appears automatically when the Homeglow integration is installed; false hides it
       recipes:                                # optional Recipes page (Mealie integration)
         url: http://192.0.2.10:9925           # Mealie address, used for recipe photos
       tv:                                     # optional TV remote page (Android TV Remote integration)

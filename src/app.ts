@@ -19,6 +19,7 @@ import "./pages/recipes";
 import "./pages/iptv";
 import "./pages/settings";
 import "./pages/shopping";
+import { homeglowModule } from "./pages/chores";
 import "./components/voice";
 import "./components/screensaver";
 import "./components/volume";
@@ -32,7 +33,7 @@ interface PageDef {
   label: string;
   icon: string;
   tag: string;
-  needs: (c: PanelConfig) => boolean;
+  needs: (c: PanelConfig, hass?: HomeAssistant) => boolean;
 }
 
 const ALL: Record<string, PageDef> = Object.fromEntries(
@@ -45,6 +46,7 @@ const ALL: Record<string, PageDef> = Object.fromEntries(
     { id: "shopping", label: "Shopping", icon: "mdi:cart-outline", tag: "panel-shopping", needs: (c) => !!c.todo_lists?.length },
     { id: "recipes", label: "Recipes", icon: "mdi:chef-hat", tag: "panel-recipes", needs: (c) => !!c.recipes },
     { id: "timers", label: "Timers", icon: "mdi:timer-outline", tag: "panel-timers", needs: (c) => !!c.timers },
+    { id: "chores", label: "Chores", icon: "mdi:shimmer", tag: "panel-chores", needs: (c, h) => c.homeglow !== false && !!homeglowModule(h) },
     { id: "calendar", label: "Calendar", icon: "mdi:calendar-month", tag: "panel-calendar", needs: (c) => !!c.calendars?.length },
     { id: "weather", label: "Weather", icon: "mdi:weather-partly-cloudy", tag: "panel-weather", needs: (c) => !!c.weather },
     { id: "energy", label: "Utilities", icon: "mdi:lightning-bolt", tag: "panel-energy", needs: (c) => !!c.energy },
@@ -62,6 +64,7 @@ const DOCK: DockDef[] = [
   { id: "watch", label: "Watch", icon: "mdi:television-play", tabs: ["tv", "iptv", "media"] },
   { id: "kitchen", label: "Kitchen", icon: "mdi:silverware-fork-knife", tabs: ["shopping", "recipes", "timers"] },
   { id: "calendar", tabs: ["calendar"] },
+  { id: "chores", tabs: ["chores"] },
   { id: "info", label: "Info", icon: "mdi:information-outline", tabs: ["weather", "energy", "transit"] },
   { id: "settings", tabs: ["settings"] },
 ];
@@ -111,7 +114,7 @@ export class HaPanelApp extends LitElement {
   private get pages(): Slot[] {
     const c = this.config;
     return DOCK.map((d) => {
-      const tabs = d.tabs.map((t) => ALL[t]).filter((p) => p && p.needs(c));
+      const tabs = d.tabs.map((t) => ALL[t]).filter((p) => p && p.needs(c, this.hass));
       return { id: d.id, label: d.label ?? tabs[0]?.label ?? d.id, icon: d.icon ?? tabs[0]?.icon ?? "mdi:circle", tabs };
     }).filter((s) => s.tabs.length);
   }
