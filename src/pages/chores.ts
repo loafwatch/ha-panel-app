@@ -53,6 +53,34 @@ export class PageChores extends PageBase {
         -webkit-overflow-scrolling: touch;
         padding-bottom: 96px; /* clear of the dock */
         box-sizing: border-box;
+        background: var(--bg);
+      }
+      /* Dress Homeglow in the panel app's own look. Homeglow styles itself with Home
+         Assistant's theme variables, so setting them here (outer styles win over :host)
+         re-themes it, light and dark, without changing Homeglow. */
+      homeglow-panel {
+        font-family: var(--font);
+        --paper-font-body1_-_font-family: var(--font);
+        --ha-font-family-body: var(--font);
+        --primary-background-color: var(--bg);
+        --secondary-background-color: var(--bg-2);
+        --card-background-color: var(--tile);
+        --ha-card-background: var(--tile);
+        --ha-card-border-color: transparent;
+        --ha-card-box-shadow: var(--glow);
+        --ha-card-border-radius: var(--radius);
+        --hg-radius: var(--radius);
+        --divider-color: var(--line);
+        --primary-text-color: var(--text);
+        --secondary-text-color: var(--text-2);
+        --primary-color: var(--accent);
+        --text-primary-color: #fff;
+        --hg-glow: var(--cy);
+        --hg-glow2: var(--pk);
+        --hg-new: var(--cy);
+        --hg-primary-bg: var(--grad);
+        background: var(--bg);
+        color: var(--text);
       }
     `,
   ];
