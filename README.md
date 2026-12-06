@@ -6,7 +6,7 @@ It runs as a Home Assistant **custom panel**, so it uses Home Assistant's own lo
 
 > Status: early development.
 
-Pages: Home (dashboard tiles), Music (Music Assistant), Calendar, Weather, Lights, Timers (View Assist), Energy, Media and Chores (shown automatically when the [Homeglow](https://github.com/loafwatch/homeglow) integration is installed). Swipe between pages or use the dock; tiles on Home open their page. A photo screensaver starts when idle, and a voice-assistant overlay appears when the assistant is listening.
+Pages: Home (dashboard tiles), Music (Music Assistant), Calendar, Weather, Lights, Timers (View Assist), Energy, Media and Homeglow chores (shown automatically when the [Homeglow](https://github.com/loafwatch/homeglow) integration is installed). Swipe between pages or use the dock; tiles on Home open their page. A photo screensaver starts when idle, and a voice-assistant overlay appears when the assistant is listening.
 
 See [`docs/config.example.yaml`](docs/config.example.yaml) for every option.
 
