@@ -52,7 +52,7 @@ const ALL: Record<string, PageDef> = Object.fromEntries(
     { id: "energy", label: "Utilities", icon: "mdi:lightning-bolt", tag: "panel-energy", needs: (c) => !!c.energy },
     { id: "transit", label: "Tram", icon: "mdi:tram", tag: "panel-transit", needs: (c) => !!c.transit?.stops?.length },
     { id: "lights", label: "Rooms", icon: "mdi:sofa-outline", tag: "panel-lights", needs: (c) => !!c.lights?.length },
-    { id: "settings", label: "Settings", icon: "mdi:cog", tag: "panel-settings", needs: (c) => !!c.voice_match || !!c.photos?.album_entity },
+    { id: "settings", label: "Settings", icon: "mdi:cog", tag: "panel-settings", needs: (c) => !!c.voice_match || !!c.voice?.recording || !!c.photos?.album_entity },
   ] as PageDef[]).map((p) => [p.id, p]),
 );
 
