@@ -46,7 +46,7 @@ const ALL: Record<string, PageDef> = Object.fromEntries(
     { id: "shopping", label: "Shopping", icon: "mdi:cart-outline", tag: "panel-shopping", needs: (c) => !!c.todo_lists?.length },
     { id: "recipes", label: "Recipes", icon: "mdi:chef-hat", tag: "panel-recipes", needs: (c) => !!c.recipes },
     { id: "timers", label: "Timers", icon: "mdi:timer-outline", tag: "panel-timers", needs: (c) => !!c.timers },
-    { id: "chores", label: "Chores", icon: "mdi:shimmer", tag: "panel-chores", needs: (c, h) => c.homeglow !== false && !!homeglowModule(h) },
+    { id: "chores", label: "Homeglow", icon: "mdi:shimmer", tag: "panel-chores", needs: (c, h) => c.homeglow !== false && !!homeglowModule(h) },
     { id: "calendar", label: "Calendar", icon: "mdi:calendar-month", tag: "panel-calendar", needs: (c) => !!c.calendars?.length },
     { id: "weather", label: "Weather", icon: "mdi:weather-partly-cloudy", tag: "panel-weather", needs: (c) => !!c.weather },
     { id: "energy", label: "Utilities", icon: "mdi:lightning-bolt", tag: "panel-energy", needs: (c) => !!c.energy },
