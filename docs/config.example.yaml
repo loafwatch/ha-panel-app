@@ -62,6 +62,8 @@ panel_custom:
         satellite: assist_satellite.example_tablet
         stt: sensor.example_tablet_stt
         tts: sensor.example_tablet_tts
+        # assistant_name: Computer            # what on-screen text calls the assistant (default "the assistant")
+        # wake_phrase: Hey Computer           # shown in instructions (default "Hey <assistant_name>")
       iptv:                                   # optional Live TV page (M3U playlist)
         playlist: https://iptv-org.github.io/iptv/countries/uk.m3u
       # homeglow: false                       # the Chores page appears automatically when the Homeglow integration is installed; false hides it
