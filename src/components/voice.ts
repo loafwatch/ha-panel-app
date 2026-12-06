@@ -37,8 +37,9 @@ export class PanelVoice extends LitElement {
     if (!v) return;
     const s = this.hass.states[v.satellite]?.state ?? "idle";
     if (s !== this.lastState) {
-      if (s === "listening" && Date.now() < this.dismissedUntil) {
+      if (s === "listening" && Date.now() < this.dismissedUntil && !this.enrolling) {
         // A follow-up question after the user tapped to dismiss: cancel it and stay closed.
+        // (Not during enrolment or recording, where the panel itself starts each listen.)
         this.dismissedUntil = 0;
         this.pressInterrupt();
       } else if (s === "listening") {
