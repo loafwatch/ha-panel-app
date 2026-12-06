@@ -135,6 +135,25 @@ export interface PanelConfig {
     assistant_name?: string;
     /** The wake phrase shown in instructions. Default: "Hey <assistant_name>", or "the wake word". */
     wake_phrase?: string;
+    /**
+     * Optional wake word recording ("Step 2" of voice enrolment): each person records the wake
+     * phrase (and some sound-alikes) through the satellite's own mic, to train a better wake word.
+     * Leave out to hide Step 2. Scripts may be given as `script.x` or `x`.
+     */
+    recording?: {
+      /** Progress sensor: state recording | finished | off; attributes person, sample, total,
+       *  saved, prompt, hint, label ("other" = a sound-alike, anything else = the wake phrase), last. */
+      sensor: string;
+      /** Script that starts a session; takes field `person` (lower-case id). */
+      start: string;
+      /** Script that opens the satellite's mic for one sample (presses its wake button). */
+      sample: string;
+      skip: string;
+      undo: string;
+      stop: string;
+      /** Button that makes the satellite listen without the wake word (Step 1's "Tap instead"). */
+      wake_button?: string;
+    };
   };
 
   /** Voice match (speaker recognition) settings: adds a Settings page with Voices. */
