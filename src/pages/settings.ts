@@ -3,6 +3,8 @@ import { css, html, nothing } from "lit";
 import { state } from "lit/decorators.js";
 import { PageBase } from "./base";
 import { albumMap, assistantNames, chosenAlbums } from "../util";
+import "../components/wake-recording";
+import { pressEntity, runScript, type RecPerson } from "../components/wake-recording";
 
 /** Sentences read during voice enrolment: ~6 s each, varied sounds, everyday words. */
 export const ENROL_SENTENCES = [
@@ -37,7 +39,20 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export class PageSettings extends PageBase {
   @state() private flow?: Flow;
   @state() private busy = false;
+  /** Wake word recording (Step 2) screen, when open. */
+  @state() private rec?: { person?: RecPerson; resume?: boolean };
+  /** Step 1 "Tap instead": the satellite is listening after a tap. */
+  @state() private tapped = false;
+  private tapTimer?: number;
+  private tapDone = -1;
   private restarting = false;
+
+  private get rc() {
+    return this.config.voice?.recording;
+  }
+  private get recState() {
+    return this.rc ? this.st(this.rc.sensor) : undefined;
+  }
 
   private get vm() {
     return this.config.voice_match;
@@ -52,7 +67,7 @@ export class PageSettings extends PageBase {
 
   protected watched() {
     const p = this.config.photos;
-    return [this.vm?.status_sensor ?? "", p?.album_entity ?? "", p?.albums_sensor ?? ""];
+    return [this.vm?.status_sensor ?? "", this.rc?.sensor ?? "", p?.album_entity ?? "", p?.albums_sensor ?? ""];
   }
 
   /** Photos tile: tick which Immich albums the screensaver shows. */
@@ -96,13 +111,14 @@ export class PageSettings extends PageBase {
 
   /** People who can be enrolled: Home Assistant people with a user account,
    *  except the account this panel is logged in as (the tablet itself). */
-  private people(): { name: string; label: string }[] {
+  private people(): RecPerson[] {
     const me = (this.hass as any).user?.id;
     return Object.values(this.hass.states)
       .filter((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && s.attributes.user_id !== me)
       .map((s) => {
         const label = String(s.attributes.friendly_name ?? s.entity_id.replace(/^person\./, "")).split(" ")[0];
-        return { name: label.toLowerCase().replace(/[^a-z0-9_-]/g, ""), label };
+        const picture = typeof s.attributes.entity_picture === "string" ? s.attributes.entity_picture : undefined;
+        return { name: label.toLowerCase().replace(/[^a-z0-9_-]/g, ""), label, picture };
       })
       .filter((p) => p.name)
       .sort((a, b) => a.label.localeCompare(b.label));
@@ -170,6 +186,12 @@ export class PageSettings extends PageBase {
     this.flow = undefined;
   }
 
+  private toStep2(label: string) {
+    const person = this.people().find((p) => p.label === label);
+    this.flow = undefined;
+    this.rec = person ? { person } : {};
+  }
+
   private async removeVoice(v: Voice) {
     try {
       await this.control("voices/delete", { name: v.name });
@@ -185,6 +207,8 @@ export class PageSettings extends PageBase {
     const f = this.flow;
     const s = this.status;
     if (f?.step === "reading" && s) {
+      const d = Number(s.attributes.done ?? 0);
+      if (this.tapped && d !== this.tapDone) this.endTap();
       const msg = String(s.attributes.message ?? "");
       if (s.state === "idle" && msg.startsWith("complete")) {
         this.setAwake(false);
@@ -201,18 +225,72 @@ export class PageSettings extends PageBase {
 
   render() {
     const photos = this.photosTile();
-    if (!this.vm && photos === nothing) return nothing;
+    if (!this.vm && !this.rc && photos === nothing) return nothing;
     return html`<div class="page">
       <div class="page-title">Settings</div>
       ${photos}
       ${this.vm ? this.voicesTile() : nothing}
+      ${this.rc ? this.recordingTile() : nothing}
       ${this.sheet()}
+    </div>
+    ${this.rec
+      ? html`<panel-wake-recording
+          .hass=${this.hass}
+          .config=${this.config}
+          .people=${this.people()}
+          .person=${this.rec.person}
+          ?resume=${!!this.rec.resume}
+          ?active=${this.active}
+          ?dark=${this.dark}
+          @rec-close=${() => (this.rec = undefined)}
+        ></panel-wake-recording>`
+      : nothing}`;
+  }
+
+  /** Step 1 "Tap instead": make the satellite listen without the wake word. */
+  private tapInstead() {
+    const btn = this.rc?.wake_button;
+    if (!btn || this.tapped) return;
+    this.tapped = true;
+    this.tapDone = Number(this.status?.attributes.done ?? 0);
+    window.clearTimeout(this.tapTimer);
+    this.tapTimer = window.setTimeout(() => this.endTap(), 8000);
+    pressEntity(this.hass, btn).catch((e: any) => {
+      this.endTap();
+      this.toast(`Couldn't start listening: ${e?.message ?? e}`);
+    });
+  }
+
+  private endTap() {
+    window.clearTimeout(this.tapTimer);
+    this.tapped = false;
+  }
+
+  /** Step 2 tile: record the wake phrase so the wake word learns everyone's voice. */
+  private recordingTile() {
+    const s = this.recState;
+    const live = s?.state === "recording";
+    const who = live ? this.people().find((p) => p.name === s?.attributes.person) : undefined;
+    return html`<div class="tile">
+      <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>${this.vm ? "Step 2 · " : ""}Teach ${this.names.name} to hear you</div>
+      <div class="muted intro">
+        Everyone says ${this.names.wake} a few different ways, so ${this.names.name} wakes up for the whole family, children too.
+        It takes about 5 minutes per person. Recordings stay on the home server.
+      </div>
+      ${live
+        ? html`<div class="row">
+            <div class="vname">Recording${who ? ` for ${who.label}` : ""} · ${s?.attributes.saved ?? 0} of ${s?.attributes.total ?? "?"}</div>
+            <span class="grow"></span>
+            <button class="btn" @click=${() => runScript(this.hass, this.rc!.stop).catch(() => {})}><ha-icon icon="mdi:stop"></ha-icon>Stop</button>
+            ${who ? html`<button class="btn primary" @click=${() => (this.rec = { person: who, resume: true })}><ha-icon icon="mdi:play"></ha-icon>Carry on</button>` : nothing}
+          </div>`
+        : html`<button class="btn primary add" @click=${() => (this.rec = {})}><ha-icon icon="mdi:microphone-message"></ha-icon>Start recording</button>`}
     </div>`;
   }
 
   private voicesTile() {
     return html`<div class="tile">
-        <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>Voices</div>
+        <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>${this.rc ? "Step 1 · " : ""}Voices</div>
         <div class="muted intro">
           ${this.names.Name} can recognise who's speaking, so "remind me" goes to the right person and the TV doesn't get in the way.
           Voices are stored on the home server as numbers only, never as recordings.
@@ -278,6 +356,7 @@ export class PageSettings extends PageBase {
           <li>Make sure you're in a quiet place, and only ${f.label} is talking.</li>
           <li>Stand where you'd normally talk to ${this.names.name}.</li>
           <li>For each sentence, say <b>${this.names.wake}</b>, wait for it to listen, then read the sentence normally.</li>
+          ${this.rc?.wake_button ? html`<li>If ${this.names.name} doesn't hear the wake word yet (often the case for children), tap the big microphone instead.</li>` : nothing}
         </ol>
         ${f.mode === "add"
           ? html`<div class="muted hint">These samples are added to ${f.label}'s voice, which helps it cope with different days and background noise. Tip: a little background noise is fine this time, as it helps ${this.names.name} cope with a busier room.</div>`
@@ -302,11 +381,22 @@ export class PageSettings extends PageBase {
             ? `That sounded like ${this.label(msg.replace("sounded like ", ""))}. Only ${f.label} should read.`
             : "";
       return html`
-        <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>${f.label} · sentence ${Math.min(done + 1, ENROL_SENTENCES.length)} of ${ENROL_SENTENCES.length}</div>
+        <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>${this.rc ? "Step 1 · " : ""}${f.label} · sentence ${Math.min(done + 1, ENROL_SENTENCES.length)} of ${ENROL_SENTENCES.length}</div>
         <div class="dots">${ENROL_SENTENCES.map((_, i) => html`<i class=${i < done ? "on" : i === done ? "now" : ""}></i>`)}</div>
         <div class="say">Say <b>${this.names.wake}</b>, then read:</div>
         <div class="sentence">${ENROL_SENTENCES[Math.min(done, ENROL_SENTENCES.length - 1)]}</div>
         ${note ? html`<div class="note"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${note}</div>` : nothing}
+        ${this.rc?.wake_button
+          ? html`<div class="tapwrap">
+              <button class="tapmic ${this.tapped ? "on" : ""}" ?disabled=${this.tapped} aria-label="Tap instead" @click=${() => this.tapInstead()}>
+                <ha-icon icon="mdi:microphone"></ha-icon>
+              </button>
+              <div>
+                <div class="taptitle">${this.tapped ? "Listening… read the sentence now" : "Tap instead"}</div>
+                <div class="muted hint">${this.tapped ? "" : html`If ${this.names.name} doesn't hear ${this.names.wake}, tap here, then read the sentence.`}</div>
+              </div>
+            </div>`
+          : nothing}
         <div class="row">
           <span class="grow"></span>
           <button class="btn" ?disabled=${this.busy || done === 0} @click=${() => this.restart()}><ha-icon icon="mdi:restart"></ha-icon>Start again</button>
@@ -318,7 +408,16 @@ export class PageSettings extends PageBase {
       return html`
         <div class="label"><ha-icon icon="mdi:check-circle"></ha-icon>All done</div>
         <div class="ptitle">${this.names.Name} will recognise ${f.label} from now on.</div>
-        <div class="row"><span class="grow"></span><button class="btn primary" @click=${() => (this.flow = undefined)}>Done</button></div>
+        ${this.rc
+          ? html`<div class="muted hint">Next, Step 2: ${f.label} says ${this.names.wake} a few different ways, so ${this.names.name} wakes up for them. About 5 minutes.</div>`
+          : nothing}
+        <div class="row">
+          <span class="grow"></span>
+          ${this.rc
+            ? html`<button class="btn" @click=${() => (this.flow = undefined)}>Later</button>
+                <button class="btn primary" @click=${() => this.toStep2(f.label)}><ha-icon icon="mdi:arrow-right"></ha-icon>Step 2</button>`
+            : html`<button class="btn primary" @click=${() => (this.flow = undefined)}>Done</button>`}
+        </div>
       `;
     }
     const v = f.voice;
@@ -500,6 +599,43 @@ export class PageSettings extends PageBase {
         font-weight: 700;
         line-height: 1.3;
         padding: 10px 0 6px;
+      }
+      .tapwrap {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 8px 0 2px;
+      }
+      .tapmic {
+        flex: none;
+        width: 104px;
+        height: 104px;
+        border-radius: 50%;
+        border: 0;
+        background: var(--grad);
+        color: #fff;
+        cursor: pointer;
+        --mdc-icon-size: 52px;
+        box-shadow: 0 8px 22px rgba(122, 27, 209, 0.3);
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 0.12s;
+      }
+      .tapmic:active {
+        transform: scale(0.94);
+      }
+      .tapmic.on {
+        background: linear-gradient(135deg, #ff2e63, var(--pk));
+        animation: tappulse 1.2s ease-in-out infinite;
+        cursor: default;
+      }
+      @keyframes tappulse {
+        50% {
+          box-shadow: 0 0 0 16px rgba(255, 46, 151, 0.18);
+        }
+      }
+      .taptitle {
+        font-size: 22px;
+        font-weight: 700;
       }
       .note {
         display: flex;

@@ -64,6 +64,17 @@ panel_custom:
         tts: sensor.example_tablet_tts
         # assistant_name: Computer            # what on-screen text calls the assistant (default "the assistant")
         # wake_phrase: Hey Computer           # shown in instructions (default "Hey <assistant_name>")
+        # recording:                          # optional "Step 2" in Settings: everyone records the wake phrase to train a better wake word
+        #   sensor: sensor.wake_word_recording  # state recording | finished | off; attributes person, sample, total, saved, prompt, hint, label, last
+        #   start: script.wake_word_recording_start   # takes field `person` (lower-case first name of the HA person)
+        #   sample: script.wake_word_recording_sample # opens the tablet's mic for one sample
+        #   skip: script.wake_word_recording_skip
+        #   undo: script.wake_word_recording_undo
+        #   stop: script.wake_word_recording_stop
+        #   wake_button: button.example_tablet_wake   # optional: "Tap instead" in Step 1, for people the wake word doesn't hear yet
+      # voice_match:                          # optional Settings > Voices (speaker recognition)
+      #   status_sensor: sensor.voice_match_status
+      #   control_service: rest_command.voice_match_control
       iptv:                                   # optional Live TV page (M3U playlist)
         playlist: https://iptv-org.github.io/iptv/countries/uk.m3u
       # homeglow: false                       # the Chores page appears automatically when the Homeglow integration is installed; false hides it
