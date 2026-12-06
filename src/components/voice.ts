@@ -21,7 +21,7 @@ export class PanelVoice extends LitElement {
       const v = this.config?.voice;
       if (!v) return false;
       const old = changed.get("hass") as HomeAssistant | undefined;
-      return !old || [v.satellite, v.stt, v.tts, this.config?.voice_match?.status_sensor].some((id) => id && old.states[id] !== this.hass.states[id]);
+      return !old || [v.satellite, v.stt, v.tts, this.config?.voice_match?.status_sensor, v.recording?.sensor].some((id) => id && old.states[id] !== this.hass.states[id]);
     }
     return true;
   }
@@ -68,10 +68,11 @@ export class PanelVoice extends LitElement {
     }
   }
 
-  /** During voice enrolment the Settings page shows the sentence to read; don't cover it. */
+  /** During voice enrolment (and wake word recording) the Settings page shows what to say; don't cover it. */
   private get enrolling() {
     const id = this.config?.voice_match?.status_sensor;
-    return !!id && this.hass.states[id]?.state === "active";
+    const rec = this.config?.voice?.recording?.sensor;
+    return (!!id && this.hass.states[id]?.state === "active") || (!!rec && this.hass.states[rec]?.state === "recording");
   }
 
   render() {
