@@ -160,3 +160,17 @@ export function chosenAlbums(hass: HomeAssistant | undefined, p: Photos): string
   if (!st || ["unknown", "unavailable", ""].includes(st.state)) return [];
   return p.album_entity!.startsWith("input_text.") ? st.state.split("|").map((x) => x.trim()).filter(Boolean) : [st.state];
 }
+
+/** The assistant's name and wake phrase for on-screen text (configurable per install). */
+export function assistantNames(c: PanelConfig) {
+  const name = c.voice?.assistant_name?.trim() || "";
+  const wake = c.voice?.wake_phrase?.trim() || (name ? `Hey ${name}` : "");
+  return {
+    /** "Computer" / "the assistant" (mid-sentence) */
+    name: name || "the assistant",
+    /** "Computer" / "The assistant" (start of a sentence) */
+    Name: name || "The assistant",
+    /** "Hey Computer" with quotes, or "the wake word" */
+    wake: wake ? `“${wake}”` : "the wake word",
+  };
+}

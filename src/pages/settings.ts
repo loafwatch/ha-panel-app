@@ -2,7 +2,7 @@ import { reg } from "../registry";
 import { css, html, nothing } from "lit";
 import { state } from "lit/decorators.js";
 import { PageBase } from "./base";
-import { albumMap, chosenAlbums } from "../util";
+import { albumMap, assistantNames, chosenAlbums } from "../util";
 
 /** Sentences read during voice enrolment: ~6 s each, varied sounds, everyday words. */
 export const ENROL_SENTENCES = [
@@ -44,6 +44,10 @@ export class PageSettings extends PageBase {
   }
   private get status() {
     return this.vm ? this.st(this.vm.status_sensor) : undefined;
+  }
+
+  private get names() {
+    return assistantNames(this.config);
   }
 
   protected watched() {
@@ -210,7 +214,7 @@ export class PageSettings extends PageBase {
     return html`<div class="tile">
         <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>Voices</div>
         <div class="muted intro">
-          Jarvis can recognise who's speaking, so "remind me" goes to the right person and the TV doesn't get in the way.
+          ${this.names.Name} can recognise who's speaking, so "remind me" goes to the right person and the TV doesn't get in the way.
           Voices are stored on the home server as numbers only, never as recordings.
         </div>
         ${this.voices.length
@@ -272,11 +276,11 @@ export class PageSettings extends PageBase {
         <div class="ptitle">${ENROL_SENTENCES.length} sentences, about a minute</div>
         <ol class="howto">
           <li>Make sure you're in a quiet place, and only ${f.label} is talking.</li>
-          <li>Stand where you'd normally talk to Jarvis.</li>
-          <li>For each sentence, say <b>"Hey Jarvis"</b>, wait for it to listen, then read the sentence normally.</li>
+          <li>Stand where you'd normally talk to ${this.names.name}.</li>
+          <li>For each sentence, say <b>${this.names.wake}</b>, wait for it to listen, then read the sentence normally.</li>
         </ol>
         ${f.mode === "add"
-          ? html`<div class="muted hint">These samples are added to ${f.label}'s voice, which helps it cope with different days and background noise. Tip: a little background noise is fine this time, as it helps Jarvis cope with a busier room.</div>`
+          ? html`<div class="muted hint">These samples are added to ${f.label}'s voice, which helps it cope with different days and background noise. Tip: a little background noise is fine this time, as it helps ${this.names.name} cope with a busier room.</div>`
           : this.voices.some((v) => v.name === f.name)
             ? html`<div class="muted hint">This replaces ${f.label}'s current voice once all ${ENROL_SENTENCES.length} sentences are done.</div>`
             : nothing}
@@ -300,7 +304,7 @@ export class PageSettings extends PageBase {
       return html`
         <div class="label"><ha-icon icon="mdi:account-voice"></ha-icon>${f.label} · sentence ${Math.min(done + 1, ENROL_SENTENCES.length)} of ${ENROL_SENTENCES.length}</div>
         <div class="dots">${ENROL_SENTENCES.map((_, i) => html`<i class=${i < done ? "on" : i === done ? "now" : ""}></i>`)}</div>
-        <div class="say">Say <b>"Hey Jarvis"</b>, then read:</div>
+        <div class="say">Say <b>${this.names.wake}</b>, then read:</div>
         <div class="sentence">${ENROL_SENTENCES[Math.min(done, ENROL_SENTENCES.length - 1)]}</div>
         ${note ? html`<div class="note"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${note}</div>` : nothing}
         <div class="row">
@@ -313,7 +317,7 @@ export class PageSettings extends PageBase {
     if (f.step === "done") {
       return html`
         <div class="label"><ha-icon icon="mdi:check-circle"></ha-icon>All done</div>
-        <div class="ptitle">Jarvis will recognise ${f.label} from now on.</div>
+        <div class="ptitle">${this.names.Name} will recognise ${f.label} from now on.</div>
         <div class="row"><span class="grow"></span><button class="btn primary" @click=${() => (this.flow = undefined)}>Done</button></div>
       `;
     }
@@ -321,7 +325,7 @@ export class PageSettings extends PageBase {
     return html`
       <div class="label"><ha-icon icon="mdi:delete-outline"></ha-icon>Remove voice</div>
       <div class="ptitle">Remove ${this.label(v.name)}'s voice?</div>
-      <div class="muted hint">Jarvis will stop recognising ${this.label(v.name)}. Their stored voice samples are deleted and can't be recovered, but you can enrol again at any time.</div>
+      <div class="muted hint">${this.names.Name} will stop recognising ${this.label(v.name)}. Their stored voice samples are deleted and can't be recovered, but you can enrol again at any time.</div>
       <div class="row">
         <span class="grow"></span>
         <button class="btn" @click=${() => (this.flow = undefined)}>Keep</button>

@@ -2,7 +2,7 @@ import { reg } from "../registry";
 import { css, html, nothing } from "lit";
 import { PageBase } from "./base";
 import { timersOf, cancelTimer } from "./timers-state";
-import { call, fmtCountdown, isOn } from "../util";
+import { assistantNames, call, fmtCountdown, isOn } from "../util";
 
 export class PageTimers extends PageBase {
   protected ticks = true;
@@ -16,6 +16,12 @@ export class PageTimers extends PageBase {
     const t = this.config.timers!;
     call(this.hass, "view_assist", "set_timer", { entity_id: t.sensor, type: "Timer", name: `${m} min`, time: `${m} minute${m === 1 ? "" : "s"}` });
     this.toast(`Timer set for ${m} minute${m === 1 ? "" : "s"}`);
+  }
+
+  /** "“Hey Computer, set a timer for 5 minutes”" (or the generic version with no name set). */
+  private timerHint() {
+    const w = assistantNames(this.config).wake;
+    return w.endsWith("”") ? w.replace(/”$/, ", set a timer for 5 minutes”") : `${w}, then “set a timer for 5 minutes”`;
   }
 
   render() {
@@ -59,7 +65,7 @@ export class PageTimers extends PageBase {
                 </div>`;
               })
             : html`<div class="tile none"><ha-icon icon="mdi:timer-sand-empty"></ha-icon>
-                <div>No timers running</div><div class="muted">Tap below, or say “Hey Jarvis, set a timer for 5 minutes”.</div></div>`}
+                <div>No timers running</div><div class="muted">Tap below, or say ${this.timerHint()}.</div></div>`}
         </div>
         <div class="label start"><ha-icon icon="mdi:timer-plus-outline"></ha-icon>Start a timer</div>
         <div class="quick">
