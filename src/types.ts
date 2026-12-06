@@ -131,6 +131,10 @@ export interface PanelConfig {
     /** Button that interrupts the assistant (tap the overlay to stop it). Defaults to the
      *  View Assist Companion App's button.<satellite>_interrupt if present. */
     interrupt?: string;
+    /** Optional switch (or input_boolean) that silences the satellite's speaker, e.g. its
+     *  "Do not disturb" switch. Tapping the overlay while the assistant is speaking turns it on
+     *  until the assistant goes quiet, so the rest of the reply isn't heard. */
+    silence?: string;
     /** What the assistant is called in on-screen text, e.g. "Computer". Default "the assistant". */
     assistant_name?: string;
     /** The wake phrase shown in instructions. Default: "Hey <assistant_name>", or "the wake word". */
