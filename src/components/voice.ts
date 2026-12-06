@@ -14,16 +14,13 @@ export class PanelVoice extends LitElement {
   private lastState = "idle";
   /** After a tap, any listening that starts before this time is a follow-up and is cancelled. */
   private dismissedUntil = 0;
-  /** True while the panel itself has turned the `silence` switch on. */
-  private silencing = false;
-  private silenceTimer?: number;
 
   /** Linger after the assistant finishes so the reply can be read. */
   static LINGER_MS = 4000;
   /** How long after the assistant goes quiet (following a tap) a follow-up listen is cancelled. */
   static FOLLOWUP_GUARD_MS = 4000;
-  /** Longest the `silence` switch stays on, and longest a tap waits for the assistant to go quiet. */
-  static SILENCE_MAX_MS = 30000;
+  /** Longest a tap waits for the assistant to go quiet before the follow-up guard lapses. */
+  static DISMISS_MAX_MS = 30000;
 
   protected shouldUpdate(changed: PropertyValues) {
     if (changed.size === 1 && changed.has("hass")) {
@@ -52,12 +49,8 @@ export class PanelVoice extends LitElement {
         window.clearTimeout(this.hideTimer);
         this.hideTimer = window.setTimeout(() => (this.visible = false), PanelVoice.LINGER_MS);
       }
-      if (s === "idle" && this.dismissedUntil) {
+      if (s === "idle" && Date.now() < this.dismissedUntil) {
         this.dismissedUntil = Date.now() + PanelVoice.FOLLOWUP_GUARD_MS;
-      }
-      if (s === "idle" && this.silencing) {
-        window.clearTimeout(this.silenceTimer);
-        this.silenceTimer = window.setTimeout(() => this.endSilence(), 300);
       }
       this.lastState = s;
     }
@@ -83,36 +76,14 @@ export class PanelVoice extends LitElement {
   }
 
   /** Tapping the overlay stops the assistant straight away (listening, thinking or
-   *  speaking), closes the overlay and cancels any follow-up question. If `voice.silence`
-   *  is set, that switch is held on until the assistant goes quiet, so a reply that has
-   *  already reached the device is cut off instead of finishing. */
+   *  speaking), closes the overlay and cancels any follow-up question. */
   private tap(state: string) {
     this.visible = false;
     window.clearTimeout(this.hideTimer);
     if (state === "idle") return;
     this.pressInterrupt();
     // Cancel follow-up listening until shortly after the assistant goes idle.
-    this.dismissedUntil = Date.now() + PanelVoice.SILENCE_MAX_MS;
-    const sw = this.config?.voice?.silence;
-    if (sw && state === "responding" && !this.silencing && this.hass.states[sw]?.state === "off") {
-      this.silencing = true;
-      this.hass.callService(sw.split(".")[0], "turn_on", { entity_id: sw }).catch(() => {});
-      window.clearTimeout(this.silenceTimer);
-      this.silenceTimer = window.setTimeout(() => this.endSilence(), PanelVoice.SILENCE_MAX_MS);
-    }
-  }
-
-  private endSilence() {
-    window.clearTimeout(this.silenceTimer);
-    const sw = this.config?.voice?.silence;
-    if (!this.silencing || !sw) return;
-    this.silencing = false;
-    this.hass.callService(sw.split(".")[0], "turn_off", { entity_id: sw }).catch(() => {});
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.endSilence();
+    this.dismissedUntil = Date.now() + PanelVoice.DISMISS_MAX_MS;
   }
 
   /** During voice enrolment the Settings page shows the sentence to read; don't cover it. */
