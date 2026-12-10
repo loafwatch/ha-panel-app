@@ -13,6 +13,8 @@ interface Bar {
   hi?: number;
   /** every appliance's kWh for this slot, in config order */
   parts?: number[];
+  /** every appliance's cost (£) for this slot, in config order, priced hour by hour from the meter's cost */
+  partCost?: number[];
   cost?: number;
   future: boolean;
 }
@@ -185,6 +187,11 @@ export class PageEnergy extends PageBase {
         const hi = this.dev != null && partMaps[this.dev] ? parts[this.dev] : undefined;
         return { t, kwh: Math.max(0, kwh.get(i) ?? 0), hi, parts: partMaps.length ? parts : undefined, cost: cost?.get(i), future: t > now };
       });
+      if (src.cost && devIds.some(Boolean)) {
+        const pc = await this.applianceCosts(src, devIds, start, end, starts, cur, extra);
+        if (key !== this.loadKey()) return;
+        if (pc) bars.forEach((b, i) => (b.partCost = pc[i]));
+      }
       if (this.range === "year") {
         // start from the first year with readings
         const first = bars.findIndex((b) => b.kwh > 0);
@@ -195,6 +202,81 @@ export class PageEnergy extends PageBase {
     } catch (e) {
       console.warn("ha-panel-app: energy statistics", e);
     }
+  }
+
+  /**
+   * What each appliance cost in each slot. Home Assistant only records cost for the whole meter,
+   * so each hour (each day for the month and year views) gets a unit price from the meter's
+   * cost / kWh for that hour, and an appliance's kWh in that hour is charged at that price.
+   * This follows time-of-use tariffs: a cheap-rate overnight load costs the cheap rate.
+   */
+  private async applianceCosts(
+    src: Source,
+    devIds: (string | undefined)[],
+    start: Date,
+    end: Date | undefined,
+    starts: number[],
+    cur: number,
+    extra: Record<string, number>,
+  ): Promise<number[][] | undefined> {
+    const fine = this.range === "day" || this.range === "week" ? "hour" : "day";
+    const ids = [...new Set([src.energy, src.cost, ...devIds].filter(Boolean))] as string[];
+    let r: Record<string, { start: number | string; change?: number | null }[]>;
+    try {
+      r = await this.hass.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: start.toISOString(),
+        ...(end ? { end_time: end.toISOString() } : {}),
+        statistic_ids: ids,
+        period: fine,
+        types: ["change"],
+      });
+    } catch (e) {
+      console.warn("ha-panel-app: appliance cost statistics", e);
+      return undefined;
+    }
+    const byT = (id?: string) => {
+      const m = new Map<number, number>();
+      for (const row of (id && r[id]) || []) {
+        const t = typeof row.start === "number" ? row.start : Date.parse(row.start);
+        m.set(t, (m.get(t) ?? 0) + (row.change ?? 0));
+      }
+      return m;
+    };
+    const kwh = byT(src.energy);
+    const cost = byT(src.cost);
+    const slotOf = (t: number) => {
+      let k = -1;
+      for (let i = 0; i < starts.length && starts[i] <= t + 60_000; i++) k = i;
+      return k;
+    };
+    // fallback price for an hour with no meter reading: that slot's average
+    const slotK = starts.map(() => 0);
+    const slotC = starts.map(() => 0);
+    for (const [t, c] of cost) {
+      const k = slotOf(t);
+      if (k >= 0) {
+        slotC[k] += c;
+        slotK[k] += Math.max(0, kwh.get(t) ?? 0);
+      }
+    }
+    const price = (c: number, k: number) => (k > 0.001 && c >= 0 ? c / k : undefined);
+    const out = starts.map(() => devIds.map(() => 0));
+    devIds.forEach((id, d) => {
+      if (!id) return;
+      for (const [t, v] of byT(id)) {
+        const k = slotOf(t);
+        if (k < 0 || v <= 0) continue;
+        const p = price(cost.get(t) ?? 0, kwh.get(t) ?? 0) ?? price(slotC[k], slotK[k]) ?? 0;
+        out[k][d] += v * p;
+      }
+      // the part of today that long-term statistics haven't caught up with yet
+      if (cur >= 0 && extra[id] > 0) {
+        const p = price(extra[src.cost!] ?? 0, extra[src.energy] ?? 0) ?? price(slotC[cur], slotK[cur]) ?? 0;
+        out[cur][d] += extra[id] * p;
+      }
+    });
+    return out;
   }
 
   render() {
@@ -281,6 +363,9 @@ export class PageEnergy extends PageBase {
     const hiOf = (b: Bar) => (this.dev != null ? b.parts?.[this.dev] : undefined);
     const hiOn = !!dev && this.kind === "electricity" && bars.some((b) => hiOf(b) != null);
     const hiTotal = hiOn ? past.reduce((s, b) => s + (hiOf(b) ?? 0), 0) : 0;
+    const hiCostOf = (b: Bar) => (this.dev != null ? b.partCost?.[this.dev] : undefined);
+    const hiCostTotal = hiOn && past.some((b) => hiCostOf(b) != null) ? past.reduce((s, b) => s + (hiCostOf(b) ?? 0), 0) : undefined;
+    const gbp = (v?: number) => (v != null ? ` · £${v.toFixed(2)}` : "");
     const share = hiOn && total > 0 ? Math.round((hiTotal / total) * 100) : undefined;
     return html`
       <div class="sum">
@@ -292,9 +377,9 @@ export class PageEnergy extends PageBase {
           : nothing}
         <div class="sumtxt">
         ${sel
-          ? html`<div class="big">${this.amt(sel.kwh)}${sel.cost != null ? html`<span class="cost">£${sel.cost.toFixed(2)}</span>` : nothing}${hiOn && hiOf(sel) != null ? html`<span class="hi">${dev!.name} ${this.amt(hiOf(sel)!)}${sel.kwh > 0 ? ` · ${Math.round((hiOf(sel)! / sel.kwh) * 100)}%` : ""}</span>` : nothing}</div>
+          ? html`<div class="big">${this.amt(sel.kwh)}${sel.cost != null ? html`<span class="cost">£${sel.cost.toFixed(2)}</span>` : nothing}${hiOn && hiOf(sel) != null ? html`<span class="hi">${dev!.name} ${this.amt(hiOf(sel)!)}${sel.kwh > 0 ? ` · ${Math.round((hiOf(sel)! / sel.kwh) * 100)}%` : ""}${gbp(hiCostOf(sel))}</span>` : nothing}</div>
               <div class="muted">${this.slotLabel(sel.t, true)}</div>`
-          : html`<div class="big">${this.amt(total)}${hasCost ? html`<span class="cost">£${totalCost.toFixed(2)}</span>` : nothing}${hiOn ? html`<span class="hi">${dev!.name} ${this.amt(hiTotal)} · ${share ?? 0}%</span>` : nothing}</div>
+          : html`<div class="big">${this.amt(total)}${hasCost ? html`<span class="cost">£${totalCost.toFixed(2)}</span>` : nothing}${hiOn ? html`<span class="hi">${dev!.name} ${this.amt(hiTotal)} · ${share ?? 0}%${gbp(hiCostTotal)}</span>` : nothing}</div>
               <div class="muted">${this.rangeLabel()}${withData.length ? ` · average ${this.amt(avg)} ${unitWord}` : ""}</div>`}
         </div>
       </div>
